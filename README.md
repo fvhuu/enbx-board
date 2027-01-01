@@ -15,8 +15,11 @@
 - **希沃 MCP 接入**：内置 MCP 客户端（Streamable HTTP / JSON-RPC），局域网连接
   桌面希沃白板 5 的内置 MCP Server：工具列表、查找 Shell、远程翻页、
   同步云课件、查看桌面当前页截图、当前课件信息。
-  注意希沃 MCP 默认只监听电脑本机 `127.0.0.1`，安卓连接需要电脑把端口
-  转发/暴露到可信局域网；因此本版新增 INTERNET 权限（仅用于该连接）
+  注意希沃 MCP 默认只监听电脑本机 `127.0.0.1` 且无鉴权，手机直连会失败。
+  推荐在电脑上运行姊妹项目 [seewo-mcp-tools](https://github.com/fvhuu/seewo-mcp-tools)
+  的 `bridge.py`（带随机令牌的局域网桥接，见其
+  [docs/lan-bridge.md](https://github.com/fvhuu/seewo-mcp-tools/blob/main/docs/lan-bridge.md)），
+  把它打印的那一行地址填进本应用即可；因此本版新增 INTERNET 权限（仅用于该连接）
 
 - 多页课件：新建/复制/删除页，页眉、背景色、教师备注，本地自动保存
 - 画笔（颜色/粗细）、橡皮、选择移动、元素编辑/缩放/置顶/删除、撤销重做
