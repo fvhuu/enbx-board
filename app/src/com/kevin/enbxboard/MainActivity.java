@@ -3,6 +3,9 @@ package com.kevin.enbxboard;
 import android.app.*;
 import android.content.*;
 import android.graphics.*;
+import android.graphics.drawable.*;
+import android.util.Base64;
+import java.net.*;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
@@ -89,7 +92,7 @@ public class MainActivity extends Activity {
     int cur = 0, tool = 0; // 0 select 1 pen 2 eraser
     int penColor = INK; float penWidth = 4;
     boolean present = false;
-    BoardView board; TextView pageLabel; LinearLayout toolbar;
+    BoardView board; TextView pageLabel; LinearLayout toolbar, topbar;
     Deque<String> undoStack = new ArrayDeque<>(), redoStack = new ArrayDeque<>();
     String docName = "未命名课件";
     static final int REQ_IMPORT = 1, REQ_EXPORT = 2, REQ_IMAGE = 3;
@@ -113,17 +116,46 @@ public class MainActivity extends Activity {
         }
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFFD9DEE6);
+        LinearLayout topbar = new LinearLayout(this);
+        topbar.setOrientation(LinearLayout.HORIZONTAL);
+        topbar.setGravity(Gravity.CENTER_VERTICAL);
+        topbar.setBackground(rounded(NAVY, 0, 0));
+        topbar.setPadding(20, 6, 12, 6);
+        TextView title = new TextView(this);
+        title.setText("☁ 云璃白板"); title.setTextColor(Color.WHITE);
+        title.setTextSize(19); title.setTypeface(Typeface.DEFAULT_BOLD);
+        topbar.addView(title);
+        TextView sub = new TextView(this);
+        sub.setText("  希沃课件兼容 · 离线备课授课");
+        sub.setTextColor(0xFFBFD7EA); sub.setTextSize(13);
+        topbar.addView(sub, new LinearLayout.LayoutParams(0, -2, 1));
+        topbar.addView(btnPrimary("▶ 授课", v -> togglePresent()));
+        topbar.addView(btn("⇩ 导入", v -> {
+            Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT); it.setType("*/*");
+            startActivityForResult(it, REQ_IMPORT);
+        }));
+        topbar.addView(btn("⇧ 导出", v -> {
+            Intent it = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            it.setType("application/octet-stream"); it.putExtra(Intent.EXTRA_TITLE, docName + ".enbx");
+            startActivityForResult(it, REQ_EXPORT);
+        }));
+        topbar.addView(btn("🔗 希沃MCP", v -> mcpPanel()));
+        root.addView(topbar);
+        this.topbar = topbar;
         toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
-        toolbar.setBackgroundColor(0xFFFFFFFF);
+        toolbar.setBackgroundColor(0xFFEEF3F9);
+        toolbar.setPadding(8, 2, 8, 2);
         HorizontalScrollView hsv = new HorizontalScrollView(this);
         hsv.addView(toolbar); root.addView(hsv);
         board = new BoardView(this);
+        board.setOnLongClickListener(v -> { if (present) { togglePresent(); return true; } return false; });
         root.addView(board, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout bottom = new LinearLayout(this);
-        bottom.setBackgroundColor(0xFFFFFFFF); bottom.setGravity(Gravity.CENTER);
+        bottom.setBackgroundColor(0xFFEEF3F9); bottom.setGravity(Gravity.CENTER); bottom.setPadding(8,4,8,4);
         bottom.addView(btn("◀ 上一页", v -> gotoPage(cur - 1)));
-        pageLabel = new TextView(this); pageLabel.setTextSize(16); pageLabel.setPadding(24, 8, 24, 8);
+        pageLabel = new TextView(this); pageLabel.setTextSize(16); pageLabel.setTextColor(NAVY); pageLabel.setTypeface(Typeface.DEFAULT_BOLD); pageLabel.setPadding(24, 8, 24, 8);
         bottom.addView(pageLabel);
         bottom.addView(btn("下一页 ▶", v -> gotoPage(cur + 1)));
         bottom.addView(btn("＋ 新页", v -> { snapshot(); pages.add(cur + 1, new Page()); gotoPage(cur + 1); }));
@@ -139,9 +171,28 @@ public class MainActivity extends Activity {
         El e = new El("header", title, 0, 0, W, 110); e.extra = "" + num; return e;
     }
 
+    GradientDrawable rounded(int fill, int stroke, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill); g.setCornerRadius(radius);
+        if (stroke != 0) g.setStroke(2, stroke);
+        return g;
+    }
+
     Button btn(String label, View.OnClickListener l) {
         Button b = new Button(this); b.setText(label); b.setOnClickListener(l);
-        b.setPadding(18, 6, 18, 6); return b;
+        b.setPadding(22, 8, 22, 8); b.setTextSize(14); b.setTextColor(NAVY);
+        b.setAllCaps(false);
+        b.setBackground(rounded(Color.WHITE, 0xFFC9D6E8, 36));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.setMargins(5, 7, 5, 7); b.setLayoutParams(lp);
+        return b;
+    }
+
+    Button btnPrimary(String label, View.OnClickListener l) {
+        Button b = btn(label, l);
+        b.setBackground(rounded(ORANGE, 0, 36)); b.setTextColor(Color.WHITE);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        return b;
     }
 
     void buildToolbar() {
@@ -194,22 +245,18 @@ public class MainActivity extends Activity {
         toolbar.addView(btn("撤销", v -> undo()));
         toolbar.addView(btn("重做", v -> redo()));
         toolbar.addView(btn("清页", v -> { snapshot(); page().els.clear(); page().strokes.clear(); refresh(); }));
-        toolbar.addView(btn(present ? "退出授课" : "授课", v -> {
-            present = !present;
-            toolbar.setVisibility(present ? View.GONE : View.VISIBLE);
-            if (present) getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            buildToolbar(); refresh();
-        }));
-        toolbar.addView(btn("导入.enbx", v -> {
-            Intent it = new Intent(Intent.ACTION_OPEN_DOCUMENT); it.setType("*/*");
-            startActivityForResult(it, REQ_IMPORT);
-        }));
-        toolbar.addView(btn("导出.enbx", v -> {
-            Intent it = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-            it.setType("application/octet-stream"); it.putExtra(Intent.EXTRA_TITLE, docName + ".enbx");
-            startActivityForResult(it, REQ_EXPORT);
-        }));
+        toolbar.addView(btn("🔗 希沃MCP", v -> mcpPanel()));
+    }
+
+    void togglePresent() {
+        present = !present;
+        toolbar.setVisibility(present ? View.GONE : View.VISIBLE);
+        topbar.setVisibility(present ? View.GONE : View.VISIBLE);
+        if (present) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            toast("授课模式：点活动卡作答，底部翻页，再点授课退出（顶栏已隐藏，长按画布退出）");
+        } else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        refresh();
     }
 
     void addActivity(int kind) {
@@ -322,6 +369,8 @@ public class MainActivity extends Activity {
             scale = Math.min(getWidth() / W, getHeight() / H);
             ox = (getWidth() - W * scale) / 2; oy = (getHeight() - H * scale) / 2;
             cv.drawColor(0xFFD9DEE6);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(0x33000000);
+            cv.drawRoundRect(new RectF(ox + 6, oy + 10, ox + W * scale + 6, oy + H * scale + 10), 18, 18, paint);
             cv.save(); cv.translate(ox, oy); cv.scale(scale, scale);
             cv.clipRect(0, 0, W, H);
             Page p = page();
@@ -706,6 +755,184 @@ public class MainActivity extends Activity {
                 }
             }
         }
+    }
+
+
+    // ------------------------------------------------------------ EasiNote MCP client
+    // Talks to the MCP server built into desktop EasiNote 5 (Streamable HTTP,
+    // JSON-RPC). The server normally binds 127.0.0.1 on the PC, so from Android
+    // this works when the PC exposes/forwards that port on a trusted LAN.
+    String mcpHost = "", mcpSession = null, mcpShell = null;
+
+    String mcpUrl() {
+        String h = mcpHost.trim();
+        if (!h.startsWith("http")) h = "http://" + h;
+        if (!h.endsWith("/mcp")) h = h.replaceAll("/+$", "") + "/mcp";
+        return h;
+    }
+
+    JSONObject mcpPost(JSONObject payload, boolean isInit) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(mcpUrl()).openConnection();
+        c.setRequestMethod("POST"); c.setDoOutput(true);
+        c.setConnectTimeout(6000); c.setReadTimeout(30000);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Accept", "application/json, text/event-stream");
+        if (mcpSession != null && !isInit) c.setRequestProperty("Mcp-Session-Id", mcpSession);
+        try (OutputStream o = c.getOutputStream()) { o.write(payload.toString().getBytes("UTF-8")); }
+        String sid = c.getHeaderField("Mcp-Session-Id");
+        if (sid != null) mcpSession = sid;
+        InputStream in = c.getResponseCode() >= 400 ? c.getErrorStream() : c.getInputStream();
+        String body = in == null ? "" : new String(readAll(in), "UTF-8").trim();
+        if (body.isEmpty()) return new JSONObject();
+        if (body.startsWith("{")) return new JSONObject(body);
+        for (String ln : body.split("\n"))
+            if (ln.startsWith("data:")) return new JSONObject(ln.substring(5).trim());
+        return new JSONObject();
+    }
+
+    JSONObject mcpRpc(String method, JSONObject params) throws Exception {
+        if (mcpSession == null) {
+            JSONObject init = new JSONObject();
+            init.put("jsonrpc", "2.0"); init.put("id", 1); init.put("method", "initialize");
+            JSONObject p = new JSONObject();
+            p.put("protocolVersion", "2025-06-18"); p.put("capabilities", new JSONObject());
+            JSONObject ci = new JSONObject(); ci.put("name", "enbx-board"); ci.put("version", "0.2.0");
+            p.put("clientInfo", ci); init.put("params", p);
+            mcpPost(init, true);
+            JSONObject notif = new JSONObject();
+            notif.put("jsonrpc", "2.0"); notif.put("method", "notifications/initialized");
+            mcpPost(notif, false);
+        }
+        JSONObject req = new JSONObject();
+        req.put("jsonrpc", "2.0"); req.put("id", 2); req.put("method", method);
+        req.put("params", params == null ? new JSONObject() : params);
+        return mcpPost(req, false);
+    }
+
+    JSONObject mcpCall(String tool, JSONObject args) throws Exception {
+        if (args == null) args = new JSONObject();
+        if (mcpShell != null && !args.has("shellId")) args.put("shellId", mcpShell);
+        JSONObject p = new JSONObject(); p.put("name", tool); p.put("arguments", args);
+        return mcpRpc("tools/call", p);
+    }
+
+    String mcpText(JSONObject resp) {
+        try {
+            JSONObject r = resp.optJSONObject("result");
+            if (r == null) return resp.toString();
+            if (r.optBoolean("isError")) return "工具报错：" + r.toString();
+            JSONObject sc = r.optJSONObject("structuredContent");
+            if (sc != null) return sc.toString(1);
+            StringBuilder sb = new StringBuilder();
+            JSONArray content = r.optJSONArray("content");
+            if (content != null) for (int i = 0; i < content.length(); i++) {
+                JSONObject b = content.optJSONObject(i);
+                if (b != null && "text".equals(b.optString("type"))) sb.append(b.optString("text")).append("\n");
+            }
+            return sb.length() > 0 ? sb.toString() : r.toString(1);
+        } catch (Exception e) { return resp.toString(); }
+    }
+
+    void mcpAsync(String label, McpJob job) {
+        toast(label + "…");
+        new Thread(() -> {
+            try { String msg = job.run(); runOnUiThread(() -> showText(label, msg)); }
+            catch (Exception ex) {
+                runOnUiThread(() -> showText(label + " 失败",
+                        ex.getMessage() + "\n\n提示：希沃 MCP 默认只监听电脑本机 127.0.0.1，"
+                        + "安卓连接需要电脑把该端口转发/暴露到局域网，且手机与电脑同一网络。"
+                        + "端口每次启动可能不同，可在电脑 %APPDATA%\\Seewo\\EasiNote5\\Log\\last_info.txt 查看。"));
+            }
+        }).start();
+    }
+
+    interface McpJob { String run() throws Exception; }
+
+    void showText(String title, String msg) {
+        TextView tv = new TextView(this);
+        tv.setText(msg); tv.setPadding(36, 24, 36, 24); tv.setTextSize(14);
+        ScrollView sv = new ScrollView(this); sv.addView(tv);
+        new AlertDialog.Builder(this).setTitle(title).setView(sv)
+                .setPositiveButton("知道了", null).show();
+    }
+
+    void mcpPanel() {
+        SharedPreferences sp = getPreferences(MODE_PRIVATE);
+        mcpHost = sp.getString("mcpHost", "192.168.1.10:7916");
+        EditText et = new EditText(this);
+        et.setText(mcpHost); et.setHint("电脑IP:端口，如 192.168.1.10:7916");
+        new AlertDialog.Builder(this).setTitle("连接桌面希沃 MCP")
+                .setMessage("输入运行希沃白板 5 的电脑在局域网的地址。仅在可信网络使用。")
+                .setView(et)
+                .setPositiveButton("连接", (d, w) -> {
+                    mcpHost = et.getText().toString().trim();
+                    mcpSession = null;
+                    sp.edit().putString("mcpHost", mcpHost).apply();
+                    mcpMenu();
+                })
+                .setNegativeButton("取消", null).show();
+    }
+
+    void mcpMenu() {
+        String[] ops = {"测试连接（工具列表）", "查找课件 Shell", "桌面上一页", "桌面下一页",
+                "同步云课件", "查看桌面当前页截图", "当前课件信息"};
+        new AlertDialog.Builder(this).setTitle("希沃 MCP · " + mcpHost)
+                .setItems(ops, (d, w) -> {
+                    switch (w) {
+                        case 0: mcpAsync("工具列表", () -> {
+                            JSONObject r = mcpRpc("tools/list", null);
+                            JSONArray tools = r.getJSONObject("result").getJSONArray("tools");
+                            StringBuilder sb = new StringBuilder("共 " + tools.length() + " 个工具：\n");
+                            for (int i = 0; i < tools.length(); i++)
+                                sb.append("· ").append(tools.getJSONObject(i).optString("name")).append("\n");
+                            return sb.toString();
+                        }); break;
+                        case 1: mcpAsync("课件 Shell", () -> {
+                            JSONObject a = new JSONObject(); a.put("searchingMode", "All");
+                            String txt = mcpText(mcpCall("en_find_shells", a));
+                            try {
+                                JSONArray shells = new JSONObject(txt).optJSONArray("shells");
+                                if (shells != null && shells.length() > 0)
+                                    mcpShell = shells.getJSONObject(0).optString("id", mcpShell);
+                            } catch (Exception ignored) {}
+                            return txt + "\n（已自动选用第一个 Shell）";
+                        }); break;
+                        case 2: mcpAsync("桌面上一页", () -> mcpText(mcpCall("goto_prev_slide", null))); break;
+                        case 3: mcpAsync("桌面下一页", () -> mcpText(mcpCall("goto_next_slide", null))); break;
+                        case 4: mcpAsync("同步云课件", () -> mcpText(mcpCall("sync_current_courseware", null))); break;
+                        case 5: mcpScreenshot(); break;
+                        case 6: mcpAsync("当前课件信息", () -> mcpText(mcpCall("get_current_courseware_info", null))); break;
+                    }
+                }).show();
+    }
+
+    void mcpScreenshot() {
+        toast("获取截图…");
+        new Thread(() -> {
+            try {
+                JSONObject a = new JSONObject(); a.put("slideNumber", cur + 1);
+                JSONObject r = mcpCall("get_slide_screenshot", a);
+                JSONArray content = r.getJSONObject("result").optJSONArray("content");
+                Bitmap bm = null;
+                if (content != null) for (int i = 0; i < content.length(); i++) {
+                    JSONObject b = content.optJSONObject(i);
+                    if (b != null && "image".equals(b.optString("type"))) {
+                        byte[] data = Base64.decode(b.optString("data"), Base64.DEFAULT);
+                        bm = BitmapFactory.decodeByteArray(data, 0, data.length);
+                    }
+                }
+                final Bitmap bmp = bm;
+                runOnUiThread(() -> {
+                    if (bmp == null) { showText("截图", mcpText(r)); return; }
+                    ImageView iv = new ImageView(this); iv.setImageBitmap(bmp);
+                    iv.setAdjustViewBounds(true);
+                    new AlertDialog.Builder(this).setTitle("桌面希沃当前页").setView(iv)
+                            .setPositiveButton("知道了", null).show();
+                });
+            } catch (Exception ex) {
+                runOnUiThread(() -> showText("截图失败", ex.getMessage()));
+            }
+        }).start();
     }
 
     // ------------------------------------------------------------ .enbx io

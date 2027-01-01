@@ -9,7 +9,14 @@
 > [seewo-enbx-builder](https://github.com/fvhuu/seewo-enbx-builder)（离线生成 .enbx）、
 > [seewo-mcp-tools](https://github.com/fvhuu/seewo-mcp-tools)（MCP 操控桌面希沃）。
 
-## 功能（v0.1.0）
+## 功能（v0.2.0）
+
+- **UI**：深蓝顶栏（授课/导入/导出/MCP）、圆角工具按钮、画布投影，横屏适配
+- **希沃 MCP 接入**：内置 MCP 客户端（Streamable HTTP / JSON-RPC），局域网连接
+  桌面希沃白板 5 的内置 MCP Server：工具列表、查找 Shell、远程翻页、
+  同步云课件、查看桌面当前页截图、当前课件信息。
+  注意希沃 MCP 默认只监听电脑本机 `127.0.0.1`，安卓连接需要电脑把端口
+  转发/暴露到可信局域网；因此本版新增 INTERNET 权限（仅用于该连接）
 
 - 多页课件：新建/复制/删除页，页眉、背景色、教师备注，本地自动保存
 - 画笔（颜色/粗细）、橡皮、选择移动、元素编辑/缩放/置顶/删除、撤销重做
@@ -22,7 +29,7 @@
 - `.enbx` 导出：写出标准包结构（Board/Document/Reference/Slides/Resources），
   桌面希沃可打开；复杂组件数据以文本形式保留，完整组件 XML 由桌面端
   seewo-enbx-builder 生成
-- 零权限、完全离线、无账号无广告；Android 6.0+，横屏优化
+- 无账号无广告；除可选的 MCP 局域网连接外完全离线；Android 6.0+，横屏优化
 
 ## 已知限制
 

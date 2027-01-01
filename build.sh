@@ -7,7 +7,7 @@ BT="$TOOLS/android-sdk/build-tools/android-14"
 AJAR="$TOOLS/android-sdk/platforms/android-34/android.jar"
 BUILD="$PWD/build"; OUT="$PWD/out"; KS="$PWD/signing.keystore"
 KS_PASS="${KS_PASS:-enbxboard2026}"
-VERSION_CODE="${VERSION_CODE:-1}"; VERSION_NAME="${VERSION_NAME:-0.1.0}"
+VERSION_CODE="${VERSION_CODE:-2}"; VERSION_NAME="${VERSION_NAME:-0.2.0}"
 mkdir -p "$BUILD/classes" "$BUILD/dex" "$OUT"
 "$BT/aapt2" compile --dir app/res -o "$BUILD/res.zip"
 "$BT/aapt2" link -o "$BUILD/unsigned.apk" -I "$AJAR" --manifest app/AndroidManifest.xml \
